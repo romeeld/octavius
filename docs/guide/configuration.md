@@ -166,6 +166,8 @@ Only used when `halo_id_source` is `FOF` (or `SNAP_OR_FOF` and the snapshot has 
 
 `dust_phases`: `UNIFORM` spreads each gas particle's dust smoothly over its kernel. `TWO_PHASE` splits it between the cold clouds of KIARA's subgrid ISM and its warm phase, as KIARA-RT does (see [photometry](../features/photometry.md)); it needs `extinction_law: GRAIN_BINS`. (default: `UNIFORM`).
 
+`wind_extinction`: if `false`, the dust of decoupled wind particles does not attenuate starlight, with any extinction law. KIARA's winds are narrow streams launched from the ISM, while their smoothed dust is spread over the galaxy like the ISM's. Snapshots without wind particles are unaffected. (default: `true`).
+
 `clouds_per_particle`: with `TWO_PHASE`, the number of cold clouds in each gas particle, which sets their covering fraction; as `KIARART:ism_clouds_per_particle`. (default: `1.0`).
 
 `cloud_wavelength_points`: with `TWO_PHASE`, the number of log-spaced wavelengths at which the clouds' transmission is computed, before interpolation onto the spectra. (default: `96`).
