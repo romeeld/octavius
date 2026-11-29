@@ -33,7 +33,7 @@ from octavius.photometry.photometry_computations import (
     _compute_star_transmission,
 )
 from octavius.photometry.grain_optics import grain_opacities, galaxy_extinction_curves
-from octavius.photometry.properties_photometry import two_phase_cloud_terms
+from octavius.photometry.properties_photometry import two_phase_cloud_terms, remove_wind_dust
 
 WAVELENGTHS = np.linspace(900, 30000, 500)
 
@@ -649,3 +649,18 @@ def test_star_transmission_clouds() -> None:
         out_absorbed_fraction=absorbed,
     )
     np.testing.assert_allclose(transmission, np.exp(-np.array([1.0, 2.0, 3.0])), rtol=1e-12)
+
+
+def test_remove_wind_dust() -> None:
+    """
+    Checks that only the wind particles lose their dust, in every grain-size bin, and that the input is unchanged.
+
+    AI-generated: claude-opus-5-5
+    """
+    grain_masses = np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
+    is_wind = np.array([False, True, False])
+
+    without_winds = remove_wind_dust(dust=grain_masses, is_wind=is_wind)
+
+    np.testing.assert_array_equal(without_winds, [[1.0, 2.0], [0.0, 0.0], [5.0, 6.0]])
+    np.testing.assert_array_equal(grain_masses[1], [3.0, 4.0])

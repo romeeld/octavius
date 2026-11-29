@@ -151,6 +151,19 @@ def run_photometry(simulation_data: SimulationData, config: OctaviusConfig) -> N
         grain_opacities_ext = np.zeros(shape=(0, 0), dtype=np.float64)
         grain_opacities_abs = np.zeros(shape=(0, 0), dtype=np.float64)
 
+    if not config.wind_extinction:
+        if "wind_delay_time" in gas.columns:
+            is_wind = gas["wind_delay_time"] > 0.0
+            grain_masses = remove_wind_dust(dust=grain_masses, is_wind=is_wind) if use_grain_bins else grain_masses
+            logger.info(
+                f"Wind extinction off: the dust of {is_wind.sum()} decoupled wind particles does not attenuate."
+            )
+        else:
+            is_wind = None
+            logger.info("Wind extinction off, but the snapshot has no wind particles.")
+    else:
+        is_wind = None
+
     use_two_phase = use_grain_bins and config.dust_phases == "TWO_PHASE"
     if use_two_phase:
         grain_masses, cloud_index, cloud_columns, cloud_interp_idx, cloud_interp_weight = _prepare_two_phase(
@@ -176,6 +189,9 @@ def run_photometry(simulation_data: SimulationData, config: OctaviusConfig) -> N
         dust_mass = gas["mass"]
         dust_metallicity = gas["metallicity"]
         logger.debug("Computing dust from Li (2019) relation.")
+
+    if is_wind is not None:  # also for the extinction laws, which use the dust (or metal) column
+        dust_mass = remove_wind_dust(dust=dust_mass, is_wind=is_wind)
 
     gas_data = GasData(
         pos=gas["pos"],
@@ -369,6 +385,20 @@ def _prepare_grain_bins(
     )
 
     return grain_masses, kappa_ext * column_to_cgs, kappa_abs * column_to_cgs
+
+
+def remove_wind_dust(dust: np.ndarray, is_wind: np.ndarray) -> np.ndarray:
+    """
+    Returns a copy of the gas dust (per particle, or per particle and grain-size bin) with none in the decoupled wind
+    particles, for wind_extinction False: the winds are narrow streams launched from the ISM, which the kernel-smoothed
+    dust of the particles spreads over the galaxy.
+
+    AI-generated: claude-opus-5-5
+    """
+    without_winds = dust.copy()
+    without_winds[is_wind] = 0.0
+
+    return without_winds
 
 
 def two_phase_cloud_terms(

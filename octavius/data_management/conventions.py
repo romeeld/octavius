@@ -190,6 +190,7 @@ class OctaviusConfig:
     viewing_axis: str = "Z"
     use_dust: bool = True
     use_cosmic_extinction: bool = True
+    wind_extinction: bool = True  # False: decoupled wind particles add no dust to the extinction
     interpolation_bins: int = 5000
     kernel_type: str = "CUBIC"
     power_law_alpha: float = 1.0
