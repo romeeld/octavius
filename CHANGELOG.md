@@ -4,6 +4,11 @@ All notable changes to Octavius are recorded here, starting from v0.9.3.1. The f
 
 ## [Unreleased]
 
+### Two-phase dust in photometry
+
+- **New option `dust_phases: TWO_PHASE`** (with `extinction_law: GRAIN_BINS`): the dust of each gas particle in KIARA's subgrid ISM is split between cold clouds, which only remove the light they cover, and the warm phase, as in KIARA-RT. New options `clouds_per_particle` and `cloud_wavelength_points`. The default, `UNIFORM`, is unchanged.
+- **SWIFT reader:** datasets stored in physical units ("Value stored as physical", e.g. `SubgridDensities`) are no longer converted as if they were comoving. No dataset read before is affected.
+
 ### Changes to existing results and interfaces
 
 Changes that alter the catalogue's values, its format or the Python API:
