@@ -20,7 +20,7 @@ Changes that alter the catalogue's values, its format or the Python API:
 - **New configuration options** for zoom simulations: `fof6d.linking_length_ckpc`, `fof_haloes.halo_linking_length_ckpc` and `halo_centre: SHRINKING_SPHERE` (see Zoom simulation support below).
 - **New halo catalogue columns** `centre_pos` and `centre_vel`, and the analyser method **`OctaviusAnalyser.count_background_particles()`** (see Zoom simulation support below).
 
-### Zoom simulation support
+### Zoom simulation support (#44), 2026-11-29
 
 - **Linking lengths in comoving kpc:** `fof6d.linking_length_ckpc` and `fof_haloes.halo_linking_length_ckpc` override `b` and `halo_b`. Zooms need them, because the mean interparticle separation Octavius derives from the box size and particle count is many times the high-resolution spacing (about 23 times for a 300-Project cluster zoom). Left blank, behaviour is unchanged.
 - **Shrinking-sphere halo centres** (`halo_centre: SHRINKING_SPHERE`, Power et al. 2003): starting from the centre of mass, the centre of mass of the members within a sphere shrunk by 5% per step, until fewer than max(10, 1% of members) remain. It finds a halo's main clump, so it is not pulled towards a massive neighbour, as the minimum of the snapshot potential (which includes the neighbour's potential) is, nor left between the clumps of a merging pair, as the centre of mass is. For a 300-Project cluster zoom at z = 0, the haloes without an r200c dropped from 1136 (`MIN_POT`) and 532 (`COM`) to 127. `MIN_POT` stays the default.
