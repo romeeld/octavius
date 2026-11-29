@@ -27,11 +27,13 @@ from octavius.photometry.photometry_helpers import (
 )
 from octavius.photometry.photometry_computations import (
     compute_column_densities,
+    compute_two_phase_columns,
     compute_metal_column_densities,
     apply_extinction_law,
     _compute_star_transmission,
 )
 from octavius.photometry.grain_optics import grain_opacities, galaxy_extinction_curves
+from octavius.photometry.properties_photometry import two_phase_cloud_terms
 
 WAVELENGTHS = np.linspace(900, 30000, 500)
 
@@ -447,6 +449,9 @@ def test_star_transmission() -> None:
         columns=columns,
         opacities_ext=opacities_ext,
         opacities_abs=opacities_abs,
+        cloud_log_transmission=np.zeros(0),
+        cloud_interp_idx=np.zeros(2, dtype=np.int64),
+        cloud_interp_weight=np.zeros(2),
         out_transmission=transmission,
         out_absorbed_fraction=absorbed_fraction,
     )
@@ -524,3 +529,123 @@ def test_grain_bin_columns_only_with_grain_bins() -> None:
     assert not grain_columns & stage_optional_columns(photometry, config)["gas"]
     grain_config = replace(config, extinction_law="GRAIN_BINS")
     assert grain_columns <= stage_optional_columns(photometry, grain_config)["gas"]
+
+
+def test_two_phase_cloud_limits() -> None:
+    """
+    Checks the two-phase dust against its limits: optically thin clouds give the uniform optical depth (the warm and
+    cloud parts add to kappa Sigma_p per mean chord, whatever f_c), and thick clouds remove only the light they cover.
+
+    AI-generated: claude-opus-5-5
+    """
+    grain_masses = np.array([[1.0, 2.0], [3.0, 0.5]])  # two particles, two bins
+    cold_fraction = np.array([0.8, 0.3])
+    covering = np.array([0.2, 0.5])
+    radius = np.array([0.4, 1.3])
+    opacities = np.array([[1.0, 4.0], [2.0, 0.5]]) * 1e-9  # thin: tau << 1
+    area = np.pi * radius**2
+    sigma_p = grain_masses / area[:, None]  # mean dust column of each particle, per bin
+
+    warm, cloud_columns = two_phase_cloud_terms(
+        grain_masses, cold_fraction, covering, radius, opacities, 0.5 * opacities
+    )
+    tau_uniform = sigma_p @ opacities
+    tau_warm = (warm / area[:, None]) @ opacities
+    tau_clouds = -cloud_columns[:, :2] / area[:, None]
+    np.testing.assert_allclose(tau_warm + tau_clouds, tau_uniform, rtol=1e-5)
+    np.testing.assert_allclose(cloud_columns[:, 2:], 0.5 * cloud_columns[:, :2], rtol=1e-6)  # albedo one half
+
+    # thick clouds: log T per chord is log(1 - C), at every wavelength
+    _, cloud_columns = two_phase_cloud_terms(grain_masses, cold_fraction, covering, radius, opacities * 1e12, opacities)
+    np.testing.assert_allclose(cloud_columns[:, :2] / area[:, None], np.log(1.0 - covering)[:, None] * np.ones(2))
+
+
+def test_two_phase_columns() -> None:
+    """
+    Checks that the two-phase columns are the uniform columns, and that the cloud term is the kernel-weighted sum of
+    the particles' cloud columns (only of the particles with clouds).
+
+    AI-generated: claude-opus-5-5
+    """
+    kernel_table = build_interpolation_table(n_bins=1000, kernel_type=0)
+    neighbour_offsets = np.array([(dx, dy) for dx in range(-1, 2) for dy in range(-1, 2)], dtype=np.int64)
+    geometry = dict(
+        smoothing_lengths=np.array([10.0, 8.0, 9.0]),
+        neighbour_offsets=neighbour_offsets,
+        gal_centre=np.array([500.0, 500.0, 500.0]),
+        kernel_table=kernel_table,
+        los_axis=2,
+        boxsize=1000.0,
+    )
+    star_pos = np.array([[500.0, 500.0, 500.0], [503.0, 501.0, 500.0]])
+    gas_pos = np.array([[500.0, 500.0, 495.0], [502.0, 499.0, 490.0], [501.0, 500.0, 480.0]])
+    masses = np.array([[1.0, 0.5], [2.0, 1.0], [0.3, 0.2]])
+    cloud_index = np.array([1, -1, 0], dtype=np.int64)  # particle 1 has no clouds
+    cloud_columns = np.array([[-0.2, -0.4, -0.1], [-1.0, -3.0, -0.5]], dtype=np.float32)
+
+    columns, clouds = compute_two_phase_columns(
+        star_pos=star_pos.copy(),
+        gas_pos=gas_pos.copy(),
+        gas_column_masses=masses,
+        gas_cloud_index=cloud_index,
+        cloud_columns=cloud_columns,
+        **geometry,
+    )
+    uniform = compute_column_densities(
+        star_pos=star_pos.copy(), gas_pos=gas_pos.copy(), gas_column_masses=masses, **geometry
+    )
+    np.testing.assert_allclose(columns, uniform, rtol=1e-12)
+
+    # the cloud term as a column of the cloud columns themselves (zero for particle 1)
+    as_masses = np.zeros((3, 3))
+    as_masses[0] = cloud_columns[1]
+    as_masses[2] = cloud_columns[0]
+    expected = compute_column_densities(
+        star_pos=star_pos.copy(), gas_pos=gas_pos.copy(), gas_column_masses=as_masses, **geometry
+    )
+    np.testing.assert_allclose(clouds, expected, rtol=1e-6)
+
+
+def test_star_transmission_clouds() -> None:
+    """
+    Checks the cloud term in the transmission: interpolated in wavelength and added to the warm optical depth.
+
+    AI-generated: claude-opus-5-5
+    """
+    columns = np.array([1.0])
+    opacities_ext = np.array([[0.2, 0.4, 0.6]])  # one column, three wavelengths
+    opacities_abs = 0.5 * opacities_ext
+    clouds = np.array([-1.0, -3.0, -0.25, -0.75])  # two cloud wavelengths: extinction, then absorption
+    interp_idx = np.array([0, 0, 0], dtype=np.int64)
+    interp_weight = np.array([0.0, 0.5, 1.0])
+    transmission = np.empty(3)
+    absorbed = np.empty(3)
+
+    _compute_star_transmission(
+        columns=columns,
+        opacities_ext=opacities_ext,
+        opacities_abs=opacities_abs,
+        cloud_log_transmission=clouds,
+        cloud_interp_idx=interp_idx,
+        cloud_interp_weight=interp_weight,
+        out_transmission=transmission,
+        out_absorbed_fraction=absorbed,
+    )
+
+    tau_ext = opacities_ext[0] + np.array([1.0, 2.0, 3.0])
+    tau_abs = opacities_abs[0] + np.array([0.25, 0.5, 0.75])
+    np.testing.assert_allclose(transmission, np.exp(-tau_ext), rtol=1e-12)
+    np.testing.assert_allclose(absorbed, (1.0 - np.exp(-tau_ext)) * tau_abs / tau_ext, rtol=1e-12)
+
+    # clouds alone, with no warm dust in front of the star
+    _compute_star_transmission(
+        columns=np.zeros(1),
+        opacities_ext=opacities_ext,
+        opacities_abs=opacities_abs,
+        cloud_log_transmission=clouds,
+        cloud_interp_idx=interp_idx,
+        cloud_interp_weight=interp_weight,
+        out_transmission=transmission,
+        out_absorbed_fraction=absorbed,
+    )
+    np.testing.assert_allclose(transmission, np.exp(-np.array([1.0, 2.0, 3.0])), rtol=1e-12)
