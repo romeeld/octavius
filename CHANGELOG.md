@@ -8,6 +8,8 @@ All notable changes to Octavius are recorded here, starting from v0.9.3.1. The f
 
 - **The quintic kernel is now normalised.** Its normalisation was 81/(359π) instead of 9/(40π), so it integrated to 1.0028 rather than 1, and the dust columns of the photometry with `kernel_type: QUINTIC` were 0.28% too high. The default cubic kernel is unchanged.
 - **New catalogue column:** `Y{factor}c` for haloes, from the new `properties_sz` stage (on by default).
+- **Positions are wrapped into the box when read.** SWIFT's lossy coordinate compression (`DScale` filters) can leave particles just past the box edge, which stopped the local environment stage; positions more than 1% of the box outside now raise an error.
+- **A failure on one MPI rank now stops the whole run** (with its traceback), instead of leaving the other ranks waiting.
 
 ### Two-phase dust in photometry (#46), 2026-12-17
 
