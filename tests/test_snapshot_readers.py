@@ -154,3 +154,34 @@ def test_swift_values_stored_as_physical(tmp_path: Path) -> None:
 
     np.testing.assert_allclose(read_all(reader, "gas", "subgrid_density"), raw_cold_density * cgs_factor, rtol=1e-6)
     np.testing.assert_allclose(read_all(reader, "gas", "rho"), raw_density * cgs_factor / scale_factor**3, rtol=1e-6)
+
+
+def test_positions_wrapped_into_box(tmp_path: Path) -> None:
+    """
+    Lossy coordinate compression (SWIFT's DScale filters) can leave particles a hair past the box edge; these are wrapped
+    back into [0, boxsize). Positions more than 1% of the box outside mean something is wrong and must stop the read.
+
+    AI-generated: claude-opus-5-5
+    """
+    snapshot_path = tmp_path / "snapshot.hdf5"
+    generate_swift_snapshot(path=snapshot_path, model="KIARA")
+    with h5py.File(snapshot_path, "r+") as f:
+        boxsize_raw = f["Header"].attrs["BoxSize"][0]
+        positions = f["PartType0/Coordinates"][...]
+        positions[0, 0] = boxsize_raw * (1 + 1e-7)  # just past the far edge
+        positions[1, 1] = -boxsize_raw * 1e-7  # just before the near edge
+        f["PartType0/Coordinates"][...] = positions
+
+    reader = make_reader(snapshot_path=snapshot_path, sim_type="SWIFT-KIARA")
+    boxsize = reader.simulation_attributes.boxsize
+    read = read_all(reader, "gas", "pos")
+    assert np.all((read >= 0) & (read < boxsize))
+    np.testing.assert_allclose(read[0, 0], boxsize * 1e-7, rtol=1e-3)
+
+    with h5py.File(snapshot_path, "r+") as f:
+        positions[2, 2] = boxsize_raw * 1.05  # 5% of the box outside
+        f["PartType0/Coordinates"][...] = positions
+
+    reader = make_reader(snapshot_path=snapshot_path, sim_type="SWIFT-KIARA")
+    with pytest.raises(ValueError, match="outside the box"):
+        read_all(reader, "gas", "pos")

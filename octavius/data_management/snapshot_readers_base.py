@@ -415,6 +415,28 @@ class SnapshotReader(ABC):
         if conversion_factor != 1.0:
             values *= conversion_factor
 
+        if dataset == "pos":
+            # Wrap into [0, boxsize): lossy coordinate compression (SWIFT's DScale filters round to a fixed precision)
+            # can leave particles just past the box edge, which periodic KD-trees reject. Only such tiny overshoots
+            # are expected; anything beyond 1% of the box means the positions are wrong, so stop.
+            boxsize = self.simulation_attributes.boxsize
+            outside = (values >= boxsize) | (values < 0)
+            if outside.any():
+                overshoot = np.where(values[outside] < 0, -values[outside], values[outside] - boxsize)
+                max_overshoot = float(overshoot.max())
+                if max_overshoot > 0.01 * boxsize:
+                    raise ValueError(
+                        f"{int(outside.sum())} position components lie outside the box [0, {boxsize:g}), up to "
+                        f"{max_overshoot:g} ({max_overshoot / boxsize:.2%} of the box) beyond it; more than the 1% "
+                        "expected from lossy compression, so the snapshot positions or box size look wrong."
+                    )
+                logger.debug(
+                    f"Wrapped {int(outside.sum())} position components into the box (overshoot up to {max_overshoot:g})."
+                )
+                wrapped = np.mod(values[outside], boxsize)
+                wrapped[wrapped >= boxsize] = 0.0  # np.mod of a tiny negative can round to boxsize
+                values[outside] = wrapped
+
         return values
 
     @abstractmethod

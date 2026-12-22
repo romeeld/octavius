@@ -18,6 +18,7 @@ from pathlib import Path
 import argparse
 import shutil
 import sys
+import traceback
 from dataclasses import replace
 from contextlib import contextmanager
 from time import perf_counter
@@ -645,7 +646,17 @@ def main() -> None:
                 f"{config.halo_id_source} also requires a catalogue containing ID assignments to be specified in 'halo_catalogue_path'."
             )
 
-        analyse_snapshot(config=config)
+        try:
+            analyse_snapshot(config=config)
+        except Exception:
+            # An exception on one rank would leave the other ranks waiting for it forever: print it and abort
+            # every rank, so the run fails instead of hanging.
+            comm = get_mpi_communicator()
+            if comm is not None and comm.Get_size() > 1:
+                traceback.print_exc()
+                sys.stderr.flush()
+                comm.Abort(1)
+            raise
 
     elif args.command == "lightcone":
         configure_logger(snapshot_path=args.output.stem, output_level="WARNING" if args.quiet else "INFO")
