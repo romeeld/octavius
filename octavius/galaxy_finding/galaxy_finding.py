@@ -207,8 +207,8 @@ def prepare_fof6d_data(
         mingas=config.min_gas_per_galaxy,
     )
 
-    # guard if no valid particles pass the mask
-    if len(pos_list) == 0:
+    # guard if no valid particles pass the mask (pos_list holds one, possibly empty, array per particle type)
+    if sum(len(positions) for positions in pos_list) == 0:
         logger.warning("No valid particles found: skipping galaxy finding.")
         empty_data = FOF6DData(
             pos=np.empty((0, 3), dtype=DTYPES["pos"]),
