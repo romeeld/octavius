@@ -18,6 +18,7 @@ from tests.validation.output_validation import (
     validate_mass_budget,
 )
 from octavius import load_catalogue, build_analyser, OctaviusConfig
+from octavius.utils.toolbox import repack_catalogue
 
 CONFIG_PATH = Path(__file__).parent.parent / "octavius" / "config.yaml"
 
@@ -174,3 +175,22 @@ def test_config_from_catalogue(mock_catalogue: h5py.File) -> None:
     # a photometry table which cannot be found turns off photometry
     config = OctaviusConfig.from_catalogue(mock_catalogue.filename, photometry_table_path="/does/not/exist.hdf5")
     assert config.stages["photometry"] is False
+
+
+def test_repack_with_empty_dataset(tmp_path: Path) -> None:
+    """
+    Compressing a catalogue that holds an empty dataset (e.g. BH membership in a zoom where no halo has a BH) must
+    work, and keep every dataset's contents.
+
+    AI-generated: claude-opus-5-5
+    """
+    catalogue_path = tmp_path / "catalogue.hdf5"
+    with h5py.File(catalogue_path, "w") as f:
+        f["halo_data/properties/mass_total"] = np.arange(100, dtype=np.float64)
+        f["halo_data/membership/bh_indices"] = np.empty(0, dtype=np.int64)
+
+    repack_catalogue(catalogue_path)
+
+    with h5py.File(catalogue_path, "r") as f:
+        np.testing.assert_array_equal(f["halo_data/properties/mass_total"][()], np.arange(100))
+        assert f["halo_data/membership/bh_indices"].size == 0

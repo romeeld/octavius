@@ -1,13 +1,15 @@
 """
-Tests for preparing the FOF6D galaxy-finding inputs.
+Tests for the galaxy-finding inputs, including ranks that hold no galaxy-forming particles (as in zooms).
 """
 
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+from astropy.cosmology import w0waCDM
 
 from octavius.data_management import OctaviusConfig, OctaviusConstants, ParticleStore
+from octavius.data_management.physics import derive_stellar_age
 from octavius.galaxy_finding.galaxy_finding import prepare_fof6d_data
 
 
@@ -50,3 +52,15 @@ def test_no_eligible_particles() -> None:
 
     assert len(data.pos) == 0
     assert len(data.starts) == 0
+
+
+def test_stellar_age_of_no_stars() -> None:
+    """
+    A rank that holds no star particles reads an empty formation-time array; its stellar ages must be an empty
+    array, not an astropy failure.
+
+    AI-generated: claude-opus-5-5
+    """
+    cosmology = w0waCDM(H0=68.0, Om0=0.3, Ode0=0.7, w0=-1.0, wa=0.0)
+    ages = derive_stellar_age(formation_time=np.empty(0, dtype=np.float32), time_gyr=13.8, cosmology=cosmology)
+    assert len(ages) == 0

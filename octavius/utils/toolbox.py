@@ -46,8 +46,20 @@ def repack_catalogue(
     try:
         subprocess.run(
             # shuffling groups the bytes of neighbouring values before gzip, roughly halving both the file size and
-            # the compression time for catalogues (lossless, and built into HDF5 so any reader can open the file)
-            ["h5repack", "-f", "SHUF", "-f", f"GZIP={compression_level}", str(catalogue_path), str(temp_path)],
+            # the compression time for catalogues (lossless, and built into HDF5 so any reader can open the file);
+            # -m 1 leaves empty datasets (e.g. BH membership when no halo holds a BH) unfiltered, as h5repack fails
+            # on them otherwise
+            [
+                "h5repack",
+                "-m",
+                "1",
+                "-f",
+                "SHUF",
+                "-f",
+                f"GZIP={compression_level}",
+                str(catalogue_path),
+                str(temp_path),
+            ],
             check=True,
         )
         temp_path.replace(catalogue_path)

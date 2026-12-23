@@ -80,6 +80,8 @@ def derive_stellar_age(formation_time: np.ndarray, time_gyr: float, cosmology: F
     """
     Converts stellar formation time (stored as a scale factor by gizmo/swift) into stellar age in GYr.
     """
+    if len(formation_time) == 0:  # a rank holding no stars; astropy's age integral fails on empty input
+        return np.empty(0, dtype=np.float64)
     redshifts = 1.0 / formation_time - 1.0
     return time_gyr - cosmology.age(redshifts).to_value(u.Gyr)  # see astropy for integration details
 
